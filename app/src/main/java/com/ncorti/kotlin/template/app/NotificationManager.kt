@@ -41,7 +41,8 @@ object NotificationManager {
         if (mode == "WHATSAPP" || mode == "BOTH") {
             try {
                 val cleanPhone = if (phone.startsWith("967")) phone else "967${phone.trimStart('0')}"
-                val url = "https://whatsapp.com{URLEncoder.encode(message, "UTF-8")}"
+                val encodedMsg = URLEncoder.encode(message, "UTF-8")
+                val url = "https://whatsapp.com"
                 
                 WhatsAppAutoService.shouldAutoSend = true
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
