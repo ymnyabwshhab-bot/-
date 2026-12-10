@@ -238,7 +238,18 @@ class CustomerAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_customer, parent, false)
         return ViewHolder(view)
-            } else {
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        val item = list[position]
+        holder.txtName.text = item.name
+        holder.txtCount.text = item.txCount.toString()
+        holder.txtBalance.text = String.format("%,d", kotlin.math.abs(item.balance))
+
+        if (item.balance >= 0) {
+            holder.txtArrow.text = "▼"
+            holder.txtArrow.setTextColor(android.graphics.Color.parseColor("#E53935"))
+        } else {
             holder.txtArrow.text = "▲"
             holder.txtArrow.setTextColor(android.graphics.Color.parseColor("#2E7D32"))
         }
@@ -246,6 +257,7 @@ class CustomerAdapter(
         holder.btnQuickAdd.setOnClickListener { onQuickAddClick(item) }
     }
 
-    override fun getItemCount() = list.size
+    override fun getItemCount(): Int {
+        return list.size
+    }
 }
-
