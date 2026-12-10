@@ -47,7 +47,6 @@ class MainActivity : AppCompatActivity() {
         txtTotals = findViewById(R.id.txt_totals)
         spinnerCategories = findViewById(R.id.spinner_categories)
 
-        // طلب صلاحية إرسال الرسائل النصية (SMS)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.SEND_SMS), 101)
         }
@@ -60,12 +59,10 @@ class MainActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
-        // زر إضافة عميل جديد (+) في الشريط السفلي
         findViewById<ImageView>(R.id.btn_add_customer).setOnClickListener {
             showAddCustomerDialog()
         }
 
-        // زر الإعدادات في الشريط العلوي (للاختيار بين SMS وواتساب والاثنين معاً)
         findViewById<ImageView>(R.id.btn_settings).setOnClickListener {
             showSettingsDialog()
         }
@@ -174,7 +171,6 @@ class MainActivity : AppCompatActivity() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
         view.findViewById<TextView>(R.id.txt_date).text = "التاريخ: $today"
 
-        // زر "له" (تسديد)
         view.findViewById<Button>(R.id.btn_save_payment).setOnClickListener {
             val amount = edtAmount.text.toString().toIntOrNull() ?: 0
             if (amount > 0) {
@@ -185,7 +181,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // زر "عليه" (دين)
         view.findViewById<Button>(R.id.btn_save_debt).setOnClickListener {
             val amount = edtAmount.text.toString().toIntOrNull() ?: 0
             if (amount > 0) {
@@ -245,4 +240,7 @@ class CustomerAdapter(
         return ViewHolder(view)
     }
 
-    
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        val item = list[position]
+        holder.txtName.text = item.name
+        holder.txtCount.text = item.txCount.toString()
