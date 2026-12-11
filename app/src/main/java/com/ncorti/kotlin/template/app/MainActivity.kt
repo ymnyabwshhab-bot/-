@@ -6,8 +6,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.abs
 
 data class CustomerItem(
     val id: Int,
@@ -36,7 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerCategories: Spinner
     private val customersList = mutableListOf<CustomerItem>()
     private lateinit var adapter: CustomerAdapter
-    private var currentCategoryId = 1
+    private var currentCategoryId: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,13 +54,13 @@ class MainActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.SEND_SMS), 101)
         }
 
-        setupCategoriesSpinner()
-
         adapter = CustomerAdapter(customersList) { customer ->
             showAddTransactionDialog(customer)
         }
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
+
+        setupCategoriesSpinner()
 
         findViewById<View>(R.id.btn_add_customer).setOnClickListener {
             showAddCustomerDialog()
@@ -72,32 +75,46 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupCategoriesSpinner() {
         val db = dbHelper.readableDatabase
-        val cursor = db.rawQuery("SELECT id, name FROM categories", null)
         val categories = mutableListOf<String>()
         val categoryIds = mutableListOf<Int>()
 
-        while (cursor.moveToNext()) {
-            categoryIds.add(cursor.getInt(0))
-            categories.add(cursor.getString(1))
+        val cursor = db.rawQuery("SELECT id, name FROM categories", null)
+        cursor.use {
+            while (it.moveToNext()) {
+                categoryIds.add(it.getInt(0))
+                categories.add(it.getString(1))
+            }
         }
-        cursor.close()
+
+        if (categoryIds.isEmpty()) {
+            categories.add("عام")
+            categoryIds.add(1)
+        }
+
+        currentCategoryId = categoryIds.firstOrNull()
 
         val spinnerAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categories)
         spinnerCategories.adapter = spinnerAdapter
         spinnerCategories.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                (view as? TextView)?.setTextColor(android.graphics.Color.WHITE)
-                currentCategoryId = categoryIds[position]
-                loadCustomers()
+                (view as? TextView)?.setTextColor(Color.WHITE)
+                if (position in categoryIds.indices) {
+                    currentCategoryId = categoryIds[position]
+                    loadCustomers()
+                }
             }
+
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
     }
 
     private fun loadCustomers() {
         customersList.clear()
+        val categoryId = currentCategoryId ?: 1
         val db = dbHelper.readableDatabase
-        val cursor = db.rawQuery("""
+
+        val cursor = db.rawQuery(
+            """
             SELECT c.id, c.name, c.phone,
                    COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount ELSE 0 END), 0) -
                    COALESCE(SUM(CASE WHEN t.type = 'PAYMENT' THEN t.amount ELSE 0 END), 0) as balance,
@@ -106,22 +123,25 @@ class MainActivity : AppCompatActivity() {
             LEFT JOIN transactions t ON c.id = t.customer_id
             WHERE c.category_id = ?
             GROUP BY c.id
-        """, arrayOf(currentCategoryId.toString()))
+            """.trimIndent(),
+            arrayOf(categoryId.toString())
+        )
 
         var totalYouHave = 0
         var totalOnYou = 0
 
-        while (cursor.moveToNext()) {
-            val id = cursor.getInt(0)
-            val name = cursor.getString(1)
-            val phone = cursor.getString(2)
-            val balance = cursor.getInt(3)
-            val count = cursor.getInt(4)
+        cursor.use {
+            while (it.moveToNext()) {
+                val id = it.getInt(0)
+                val name = it.getString(1) ?: ""
+                val phone = it.getString(2) ?: ""
+                val balance = it.getInt(3)
+                val count = it.getInt(4)
 
-            if (balance > 0) totalYouHave += balance else totalOnYou += (-balance)
-            customersList.add(CustomerItem(id, name, phone, balance, count))
+                if (balance > 0) totalYouHave += balance else totalOnYou += (-balance)
+                customersList.add(CustomerItem(id, name, phone, balance, count))
+            }
         }
-        cursor.close()
 
         txtTotals.text = "عليك=: $totalOnYou   لك=: $totalYouHave\nمحلي (ريال يمني)"
         adapter.notifyDataSetChanged()
@@ -135,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         val edtName = EditText(this).apply { hint = "اسم العميل" }
         val edtPhone = EditText(this).apply {
             hint = "رقم الهاتف (مثل: 770000000)"
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            inputType = InputType.TYPE_CLASS_PHONE
         }
         layout.addView(edtName)
         layout.addView(edtPhone)
@@ -149,7 +169,7 @@ class MainActivity : AppCompatActivity() {
                 if (name.isNotEmpty()) {
                     val db = dbHelper.writableDatabase
                     val values = ContentValues().apply {
-                        put("category_id", currentCategoryId)
+                        put("category_id", currentCategoryId ?: 1)
                         put("name", name)
                         put("phone", phone)
                     }
@@ -174,20 +194,46 @@ class MainActivity : AppCompatActivity() {
         view.findViewById<Button>(R.id.btn_save_payment).setOnClickListener {
             val amount = edtAmount.text.toString().toIntOrNull() ?: 0
             if (amount > 0) {
-                val newBalance = dbHelper.addTransactionAndGetBalance(customer.id, amount, "PAYMENT", edtNote.text.toString(), today)
+                val newBalance = dbHelper.addTransactionAndGetBalance(
+                    customer.id,
+                    amount,
+                    "PAYMENT",
+                    edtNote.text.toString(),
+                    today
+                )
                 dialog.dismiss()
                 loadCustomers()
-                NotificationManager.sendTransactionAlert(this, customer.name, customer.phone, amount, newBalance, "له - تسديد")
+                NotificationManager.sendTransactionAlert(
+                    this,
+                    customer.name,
+                    customer.phone,
+                    amount,
+                    newBalance,
+                    "له - تسديد"
+                )
             }
         }
 
         view.findViewById<Button>(R.id.btn_save_debt).setOnClickListener {
             val amount = edtAmount.text.toString().toIntOrNull() ?: 0
             if (amount > 0) {
-                val newBalance = dbHelper.addTransactionAndGetBalance(customer.id, amount, "DEBT", edtNote.text.toString(), today)
+                val newBalance = dbHelper.addTransactionAndGetBalance(
+                    customer.id,
+                    amount,
+                    "DEBT",
+                    edtNote.text.toString(),
+                    today
+                )
                 dialog.dismiss()
                 loadCustomers()
-                NotificationManager.sendTransactionAlert(this, customer.name, customer.phone, amount, newBalance, "عليه - دين")
+                NotificationManager.sendTransactionAlert(
+                    this,
+                    customer.name,
+                    customer.phone,
+                    amount,
+                    newBalance,
+                    "عليه - دين"
+                )
             }
         }
 
@@ -244,20 +290,18 @@ class CustomerAdapter(
         val item = list[position]
         holder.txtName.text = item.name
         holder.txtCount.text = item.txCount.toString()
-        holder.txtBalance.text = String.format("%,d", kotlin.math.abs(item.balance))
+        holder.txtBalance.text = String.format("%,d", abs(item.balance))
 
         if (item.balance >= 0) {
             holder.txtArrow.text = "▼"
-            holder.txtArrow.setTextColor(android.graphics.Color.parseColor("#E53935"))
+            holder.txtArrow.setTextColor(Color.parseColor("#E53935"))
         } else {
             holder.txtArrow.text = "▲"
-            holder.txtArrow.setTextColor(android.graphics.Color.parseColor("#2E7D32"))
+            holder.txtArrow.setTextColor(Color.parseColor("#2E7D32"))
         }
 
         holder.btnQuickAdd.setOnClickListener { onQuickAddClick(item) }
     }
 
-    override fun getItemCount(): Int {
-        return list.size
-    }
+    override fun getItemCount(): Int = list.size
 }
