@@ -59,11 +59,11 @@ class MainActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
-        findViewById<ImageView>(R.id.btn_add_customer).setOnClickListener {
+        findViewById<View>(R.id.btn_add_customer).setOnClickListener {
             showAddCustomerDialog()
         }
 
-        findViewById<ImageView>(R.id.btn_settings).setOnClickListener {
+        findViewById<View>(R.id.btn_settings).setOnClickListener {
             showSettingsDialog()
         }
 
